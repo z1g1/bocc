@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs one weekly social task (ADR 0011 decision 3, amended 2026-11-20) on Modron's machine:
+# Runs one weekly task on Modron's machine (the social tasks: ADR 0011 decision 3, amended
+# 2026-11-20; the Luma sync: ADR 0014 decision 2, amended 2026-11-26):
 # Claude Code, unattended (`claude -p`), driving a dedicated Chrome profile through the
 # Chrome DevTools MCP server. Unlike Claude in Chrome, its upload_file tool takes a local
 # path, so the promo video (often over 10 MB) and the cover image can be uploaded.
@@ -7,9 +8,10 @@
 #   scripts/social/run-task.sh chrome     start the task Chrome (if not running) and exit
 #   scripts/social/run-task.sh schedule   the Wednesday task (prompts/schedule.txt)
 #   scripts/social/run-task.sh verify     the Monday task (prompts/verify.txt)
+#   scripts/social/run-task.sh luma-sync  the Tuesday 9 PM Luma sync (prompts/luma-sync.txt)
 #
 # Environment:
-#   BOCC_SITE         required for schedule/verify: https://716coffee.club or the staging URL
+#   BOCC_SITE         required for every task but chrome: https://716coffee.club or the staging URL
 #   BOCC_CHROME_DIR   default ~/bocc-chrome (profile/, downloads/, logs/)
 #   BOCC_CHROME_PORT  default 9222 (remote debugging, bound to 127.0.0.1 only)
 #   CHROME_BIN        default: google-chrome on Linux, Google Chrome.app on macOS
@@ -32,8 +34,8 @@ LOGS="$DIR/logs"
 MCP_PACKAGE="${BOCC_MCP_PACKAGE:-chrome-devtools-mcp@1.13.0}"
 
 case "$TASK" in
-  chrome|schedule|verify) ;;
-  *) echo "usage: $0 chrome|schedule|verify" >&2; exit 2 ;;
+  chrome|schedule|verify|luma-sync) ;;
+  *) echo "usage: $0 chrome|schedule|verify|luma-sync" >&2; exit 2 ;;
 esac
 
 if [[ -z "${CHROME_BIN:-}" ]]; then
@@ -54,7 +56,7 @@ RUNLOG="$LOGS/$TASK-$STAMP.log"
 exec > >(tee -a "$RUNLOG") 2>&1
 case "$TASK" in
   chrome) STEPS=1 ;;
-  verify) STEPS=3 ;;
+  verify|luma-sync) STEPS=3 ;;
   schedule) STEPS=4 ;;
 esac
 log() { printf '%s  runner step %s of %s  %-5s  %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$STEPS" "$2" "$3"; }
@@ -134,6 +136,11 @@ ALLOWED_TOOLS=(
   new_page press_key resize_page select_page take_screenshot take_snapshot type_text
   upload_file wait_for
 )
+# The Luma sync uploads nothing, so it doesn't get upload_file.
+if [[ "$TASK" == "luma-sync" ]]; then
+  KEEP=(); for t in "${ALLOWED_TOOLS[@]}"; do [[ "$t" == upload_file ]] || KEEP+=("$t"); done
+  ALLOWED_TOOLS=("${KEEP[@]}")
+fi
 ALLOWED_TOOLS=("${ALLOWED_TOOLS[@]/#/mcp__chrome-devtools__}")
 cd "$WORK"
 MODEL_ARGS=()

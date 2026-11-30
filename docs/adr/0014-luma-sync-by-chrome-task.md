@@ -34,6 +34,12 @@ subscription, which BOCC doesn't have. So the adding has to happen in Luma's web
    then searches the Luma people list for each email. If every one is found, it marks the sync
    Done and those Attendees On Luma. If any are missing, it marks Error naming them. It loops
    until the page says "Nothing to add, stand down".
+   - *Amended 2026-11-26 (Zack): **the task runs through `scripts/social/run-task.sh
+     luma-sync`**, Claude Code driving the task Chrome like the social tasks (ADR 0011
+     decision 3, amended 2026-11-20), not as a Claude in Chrome scheduled task.* One runner,
+     one set of sign-ins and the same progress log; `BOCC_SITE` points it at staging for the
+     rehearsal. The prompt is `scripts/social/prompts/luma-sync.txt`, scheduled by cron or
+     launchd. The steps above are unchanged.
 3. **New role `email`.** It sees only the Luma sync pages (names and emails of the people to
    add), not the Email list, Attendees, CSV export or opt-out. Modron's existing `social`
    account gets the `email` role too (ADR 0008: a user may hold several roles), so one Chrome
