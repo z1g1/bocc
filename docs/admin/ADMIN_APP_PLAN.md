@@ -1,11 +1,14 @@
 # Plan: BOCC admin app
 
-Status: **Accepted** (2026-11-16). Nothing here is built yet.
+Status: **Accepted** (2026-11-16). Phases 1–7 are built; the unchecked items in each
+phase are what's left.
 Decisions: [ADR 0007](../adr/0007-astro-replaces-jekyll.md) (Astro),
 [0008](../adr/0008-admin-auth-better-auth.md) (login and roles),
 [0009](../adr/0009-events-in-postgres.md) (events),
 [0010](../adr/0010-media-in-neon-object-storage.md) (media),
-[0011](../adr/0011-social-posting-via-chrome-work-order.md) (social work order).
+[0011](../adr/0011-social-posting-via-chrome-work-order.md) (social work order),
+[0012](../adr/0012-linkedin-events-from-admin-app.md) (LinkedIn events),
+[0014](../adr/0014-luma-sync-by-chrome-task.md) (Luma sync).
 
 ## Goal
 
@@ -604,6 +607,65 @@ work (to save deploy credits); everything is verified on staging first.
       rewrite the LinkedIn permissions doc for the web OAuth flow and repoint the
       `bocc-linkedin-event` skill (docs-only, batched into a later deploy). Done in #30: the
       skill text is `docs/social/skills/bocc-linkedin-event/SKILL.md`
+
+## Phase 7: Luma sync (ADR 0014)
+
+Spec: GitHub issue #70, tickets #71–#77. A weekly Claude in Chrome task adds each Event's new
+Email-list Attendees to the Luma subscribers; the app only holds the Luma sync and never calls
+Luma. Built on the `luma-sync` branch (PR #78) and released to production in #79. Release
+facts: [PHASE5_RELEASE.md](PHASE5_RELEASE.md), "Luma sync release". The human steps are #76.
+
+- [x] Per-role allowlists and nav links (#77): `ROLE_PATHS` and the nav built from per-role
+      maps in `src/lib/admin/roles.mjs`, so a new role is one entry
+- [x] Date added on the Email list page and a `date_added` CSV column (#71): the Eastern date
+      of the first non-debug Check-in, or the attendee row's creation date. No schema change
+- [x] Migration `20261205120000_luma_sync.sql` (#72): the `email` role in `user_roles`, the two
+      On Luma columns on `attendees` (`admin_app` may update only those, and only ever sets
+      them), `luma_syncs` (one row per Event, created on the first write; status
+      `todo | nothing_to_add | done | error`, the Error note, who and when; `admin_app`
+      SELECT/INSERT/UPDATE, nothing for `checkin_writer`), and the launch backfill marking every
+      non-debug Email-list Attendee On Luma "Before launch". The Email list and CSV show On Luma
+      ("On Luma since <date>", "Before launch", "Not yet"; `on_luma` is an ISO date,
+      `before_launch` or empty)
+- [x] `/admin/luma-sync/next` and the `email` role's fence (#73): `src/lib/admin/luma-sync.mjs`,
+      `luma-sync-rules.mjs`, `luma-sync-pages.mjs`, `src/pages/admin/luma-sync/`. It hands out
+      the oldest unfinished (To do or Error) sync from the launch date to today, with the names,
+      emails, the emails as one space-separated line and the Luma people URL. Mark Done
+      (audited; marks On Luma only the people the page showed, ADR 0014 deviation 1) and Mark
+      Error (note required), Origin-checked, PRG back to `/next`. "Nothing to add, stand down"
+      when nothing is unfinished, with the holiday break named in a holiday week. For 12 hours
+      after an Error the page says "Stop here and report" (`data-step="stop"`) however it is
+      loaded. `email` reaches only these pages (`EMAIL_PATHS`); Admins reach them too
+- [x] ntfy push on Error only (#74): `src/lib/admin/luma-sync-alert.mjs`, same topic as the
+      Thursday check (`SOCIAL_ALERT_NTFY_TOPIC`), sent after commit, naming the Event date and
+      the note and linking its Admin event page. A failed push is logged and never blocks the
+      Error
+- [x] Luma sync section on the Post Event tab (#75, `src/components/admin/LumaSyncSection.astro`):
+      the status, any Error note and everyone who joined the Email list at that Event, with
+      Date added and On Luma. Admin-only "Mark Done (handled by hand)", returning to
+      `?tab=post`; read-only for an Upcoming Event
+- [x] Launch date: `LUMA_SYNC_LAUNCH_DATE` defaults to **2026-12-01** (ADR 0014 deviation 2);
+      the env var overrides it. Events before it get no sync
+- [x] Production migrated and deployed 2026-11-25 (ET) by the "Migrate and deploy" run for #79.
+      No `luma_syncs` rows exist yet
+- [ ] Staging rehearsal (#76 step 1): the Neon `dev` branch is already migrated. Set
+      `LUMA_SYNC_LAUNCH_DATE` on the `dev` branch deploy to a past Tuesday (needed before
+      2026-12-01), grant `email` to a test account, run `BOCC_SITE=<staging> scripts/social/run-task.sh luma-sync`
+      once, and set an Error to see the push arrive
+- [ ] Grant `email` to Modron's existing `social` account in production (no user has it yet,
+      in production or on `dev`)
+- [x] Task prompt `scripts/social/prompts/luma-sync.txt`, run by `run-task.sh luma-sync`
+      (ADR 0014 decision 2 amended 2026-11-26: the social tasks' runner, not Claude in Chrome),
+      documented in [`docs/social/CHROME_TASKS.md`](../social/CHROME_TASKS.md) ("Tuesday: Luma
+      sync"; not yet run against staging): open `/admin/luma-sync/next`, paste the emails into
+      Luma's Add People dialog (Email field, Preview), search the people list for each, mark
+      Done or Error, loop until "stand down"; never enter a password, stop and report if
+      signed out
+- [ ] Schedule `run-task.sh luma-sync` on Modron's machine, Tuesdays 9:00 PM ET (cron
+      `0 21 * * 2`, or launchd), and sign the task Chrome in to Luma
+- [ ] One-time launch check (ADR 0014 §7, read-only): compare the Luma subscribers (284 when
+      decided) with the Email list, report anyone missing from Luma, then add them by hand
+- [ ] First real Tuesday run (2026-12-01) completed or stood down as expected
 
 ## Later, not in the MVP
 

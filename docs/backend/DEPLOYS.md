@@ -21,7 +21,6 @@ sequenceDiagram
     Dev->>N: push (Netlify's own build)
     N-->>N: scripts/netlify-ignore.sh: skip (not a build hook)
     Dev->>GH: push
-    Note over GH: main only: wait for approval<br/>(production environment)
     GH->>Neon: migrate.js --status, then migrate.js (owner)
     alt a migration fails
         GH-->>GH: job fails, nothing deployed
@@ -39,7 +38,7 @@ sequenceDiagram
   | Environment | Branch | Approval | Neon branch |
   |---|---|---|---|
   | `dev` | `dev` | none | `dev` |
-  | `production` | `main` only | required reviewer | `production` |
+  | `production` | `main` only | none | `production` |
 
 - **Secrets:** each environment has its own two secrets.
   - `NEON_OWNER_URL`: the direct (unpooled) `neondb_owner` URL for that Neon branch.
@@ -87,8 +86,9 @@ sequenceDiagram
 
 ## Setup (done once)
 
-1. GitHub environments `dev` and `production`. `production` needs a required reviewer
-   and deployment branches restricted to `main`.
+1. GitHub environments `dev` and `production`. `production` has deployment branches
+   restricted to `main` and no required reviewer (removed 2026-11-26: a run waiting
+   for approval left production code live ahead of its migration).
 2. Netlify build hooks `github-deploy-dev` (branch `dev`) and `github-deploy-main`
    (branch `main`), each stored as `NETLIFY_BUILD_HOOK` in the matching environment.
 3. `NEON_OWNER_URL` in each environment. Get it without echoing it, for example:

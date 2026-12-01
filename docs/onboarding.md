@@ -129,7 +129,7 @@ A single Netlify site (serving both the website and the functions) auto-deploys 
 **Workflow:**
 1. Work on the `dev` branch
 2. Test locally (website: `npm run build` and `npm run dev`, backend: `npm test`)
-3. When ready, merge `dev` → `main` and push (the `main` deploy waits for approval in GitHub)
+3. When ready, merge `dev` → `main` and push
 4. The "Migrate and deploy" GitHub workflow migrates Neon, then deploys through a Netlify build hook
 
 Database schema changes: add a new file to `backend/db/migrations/`. The workflow applies it

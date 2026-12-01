@@ -1,8 +1,8 @@
 # Migrate the database, then deploy (issue #32, docs/backend/DEPLOYS.md).
 #
 # A push to `dev` migrates Neon `dev` and then asks Netlify to build the `dev` branch.
-# A push to `main` waits for approval (the `production` environment has a required
-# reviewer), migrates Neon production, then asks Netlify to build `main`.
+# A push to `main` migrates Neon production, then asks Netlify to build `main`. No
+# manual approval: the `production` environment only restricts deploys to `main`.
 #
 # Netlify's own builds for `dev` and `main` are skipped by scripts/netlify-ignore.sh
 # unless they come from the build hook this workflow calls, so code never goes live
@@ -33,9 +33,9 @@ jobs:
       group: migrate-${{ github.ref_name }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm

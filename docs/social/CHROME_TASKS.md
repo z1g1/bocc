@@ -1,6 +1,6 @@
-# Claude in Chrome tasks: the weekly social media posts
+# Chrome tasks: the weekly social media posts and the Luma sync
 
-These are the two scheduled tasks Modron's machine runs
+These are the two social tasks Modron's machine runs
 ([ADR 0011](../adr/0011-social-posting-via-chrome-work-order.md) decision 3):
 
 - **Wednesday:** schedule the week's promo video on every channel
@@ -9,6 +9,10 @@ These are the two scheduled tasks Modron's machine runs
 Both tasks read a work order from the admin app and write results back through its forms. The
 app never calls the tasks and never posts anything itself. The weekly flow around them is in
 [README.md](README.md#weekly-promo-video).
+
+A third task, not a social one, runs the same way on **Tuesday at 9:00 PM ET**: the
+[Luma sync](#tuesday-luma-sync-900-pm-et) ([ADR 0014](../adr/0014-luma-sync-by-chrome-task.md)),
+which adds the week's new Email-list people to Luma.
 
 ## How they run
 
@@ -66,16 +70,16 @@ its forms are otherwise unchanged.
    profile with downloads going to `~/bocc-chrome/downloads` without asking (check
    `chrome://settings/downloads` once). In that window, Modron signs in by hand to the admin
    (`{SITE}/login/`, with a passkey or password) and to Meta Business Suite, Threads, TikTok
-   Studio. Not LinkedIn: the tasks leave it to Zack (step 6). The admin session lasts 30 days
-   and is extended on each visit, so the
-   weekly tasks keep it alive. The task never handles a password. Keep this Chrome open; don't
+   Studio, and to Luma for the Tuesday Luma sync. Not LinkedIn: the tasks leave it to Zack
+   (step 6). The admin session lasts 30 days and is extended on each visit, so the weekly
+   tasks keep it alive. The task never handles a password. Keep this Chrome open; don't
    use it for anything else. If it was closed, the runner starts it again with the same
    sign-ins.
 4. Try one run by hand, against staging:
    `BOCC_SITE=https://dev--bocc-backend.netlify.app scripts/social/run-task.sh verify`
    (harmless: "Nothing to verify" most days). The first run downloads the MCP server with `npx`
    (`chrome-devtools-mcp`, pinned in the script as `MCP_PACKAGE`; raise it deliberately).
-5. Schedule the two runs, with `BOCC_SITE` set to:
+5. Schedule the three runs, with `BOCC_SITE` set to:
    - for the rehearsal: `https://dev--bocc-backend.netlify.app` (staging, which has its own
      admin accounts)
    - for real use: `https://716coffee.club`
@@ -87,10 +91,12 @@ its forms are otherwise unchanged.
    CRON_TZ=America/New_York
    0 10 * * 3  DISPLAY=:0 BOCC_SITE=https://716coffee.club /path/to/bocc/scripts/social/run-task.sh schedule
    20 7 * * 1  DISPLAY=:0 BOCC_SITE=https://716coffee.club /path/to/bocc/scripts/social/run-task.sh verify
+   0 21 * * 2  DISPLAY=:0 BOCC_SITE=https://716coffee.club /path/to/bocc/scripts/social/run-task.sh luma-sync
    ```
 
-   On macOS, use two launchd user agents (`~/Library/LaunchAgents/`) with
-   `StartCalendarInterval` (Weekday 3, Hour 10; Weekday 1, Hour 7, Minute 20, in the Mac's
+   On macOS, use three launchd user agents (`~/Library/LaunchAgents/`) with
+   `StartCalendarInterval` (Weekday 3, Hour 10; Weekday 1, Hour 7, Minute 20; Weekday 2,
+   Hour 21, in the Mac's
    local time, which should be Eastern) and `EnvironmentVariables` for `BOCC_SITE` and `PATH`
    (so `claude`, `npx` and `curl` are found). launchd runs a job missed while the Mac slept
    once it wakes; cron doesn't.
@@ -266,3 +272,69 @@ Each automatic change is audited as `social_plan.status` (`social_post.status` b
 - **The Thursday ntfy push** fires if a social media post isn't `scheduled` or `live` by Thursday morning.
   It is the backstop for a Wednesday run that never happened, for example because the machine
   was asleep or off.
+
+## Tuesday: Luma sync (9:00 PM ET)
+
+Schedule: weekly, Tuesday, 9:00 PM ET ([ADR 0014](../adr/0014-luma-sync-by-chrome-task.md),
+issue #76). Prompt: [`scripts/social/prompts/luma-sync.txt`](../../scripts/social/prompts/luma-sync.txt),
+run as `scripts/social/run-task.sh luma-sync`. It adds the Attendees who joined the Email list
+at an Event to the Luma subscribers (the people list on the BOCC Luma calendar), and records
+that they are On Luma.
+
+It runs through the same runner and task Chrome as the social tasks (changed 2026-11-26 from a
+Claude in Chrome scheduled task, which ADR 0014 first chose): one runner, one set of sign-ins,
+the same progress log, and `BOCC_SITE` switches it between staging and production. It uploads
+nothing, so the runner doesn't give it `upload_file`, and it has no files to delete afterwards.
+
+Setup, on top of the social setup above:
+
+1. Zack grants the `email` role to Modron's existing `social` account on `/admin/users/`.
+   `email` sees only the Luma sync pages: the Event date and the name and email of each person
+   to add, nothing else.
+2. In the task Chrome, Modron signs in by hand to Luma, as an account that manages the BOCC
+   calendar (setup step 3).
+3. Add the Tuesday run to the schedule (setup step 5).
+4. Rehearse against staging first: `BOCC_SITE=https://dev--bocc-backend.netlify.app
+   scripts/social/run-task.sh luma-sync`. Before the launch date (2026-12-01) staging needs
+   `LUMA_SYNC_LAUNCH_DATE` set, or the page only ever says to stand down
+   ([PHASE5_RELEASE.md](../admin/PHASE5_RELEASE.md), "Luma sync release"). The rehearsal adds
+   real people to the real Luma calendar (staging has no Luma of its own), so use a test
+   account's email.
+
+The page, `/admin/luma-sync/next/`, is built for the agent like the social work orders: plain
+HTML, no script, stable ids. It hands out the **oldest** unfinished Luma sync (To do or Error)
+from launch up to today, so the task loops until nothing is left. It shows one of:
+
+- **"Nothing to add, stand down."** (section `id="stand-down"`, reason in
+  `id="stand-down-reason"`; in the holiday break the reason says so). The run is over.
+- **A sync to work on** (section `id="summary"`): the Event date, the status, "People to add"
+  and the Luma people page link, then the people table and "All emails, separated by spaces"
+  (`<pre id="emails">`). The instruction in `id="next-step"` is one of:
+  - `data-step="add"`: add the people, check them, then **Mark Done** or **Mark Error**;
+  - `data-step="done"`: "Nobody is left to add. Press Mark Done.";
+  - `data-step="stop"`: "Stop here and report the Error note above". The sync was marked
+    Error less than 12 hours ago, so this run doesn't retry it, however the page is reloaded.
+    The next week's run gets the normal instructions and retries it.
+- After a save, a notice (`id="notice"`): "Marked the Luma sync for <date> Done. <n> people are
+  now On Luma." or "Marked the Luma sync for <date> Error.", followed by the next sync.
+
+**Mark Done** marks only the people the page listed when it loaded (ADR 0014, "Deviations" 1).
+Someone who joins the Email list later stays on the next run's list. **Mark Error** needs the
+note (field "Error note", up to 2,000 characters) and sends the ntfy push.
+
+On Luma, the task uses the **Add People** dialog: one row with the fields **Email** and
+**Name (Optional)**, and a **Preview** button. The Email field takes several emails separated
+by a comma or a space, so the task pastes the whole line there, leaves the name empty, presses
+Preview, checks the list, and then adds them. The confirm step after Preview hasn't been seen
+yet: check its labels in the staging rehearsal and name them in the prompt.
+
+When it reports a problem:
+
+- **Signed out** of the admin or Luma: the task stops without marking Error, so no push is sent
+  (ADR 0014 decision 4: a run that never happened isn't alerted either). Modron signs in by
+  hand in the task Chrome and runs `scripts/social/run-task.sh luma-sync` again. Otherwise
+  the next run picks up the oldest unfinished sync anyway.
+- **Error:** Zack gets the ntfy push with the note. The same sync stays first in line, so it
+  blocks newer weeks until it is Done. Either add the missing people on Luma by hand and press
+  "Mark Done (handled by hand)" on the Admin event page (that also lets a same-night re-run
+  carry on), or leave it: the next Tuesday's run retries it.
