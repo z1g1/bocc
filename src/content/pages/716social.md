@@ -1,7 +1,6 @@
 ---
 layout: page
 permalink: /716social/
-# TODO: page <title> and meta description (search results and link previews)
 title: "716 Social - Buffalo Open Coffee Club"
 description: "Lessons learned from running 716.Social in 2026."
 
@@ -29,6 +28,6 @@ blocks:
 
       The tool at the basic paid tier cost $1,080 for the year. This tier offered us the tools to get started, but did not have detailed logging to let us know if people were logging into the platform, or how/if people were arriving from search engines. There was some initial interest but there was not a lot of traction in this new platform, and when funding ran out from the Springboard grant the decision was made to retire the platform and save funds to help with other programming in the area. The old 716.social domain redirects to this page. 
       
-      
+
       Right now people continue to connect on LinkedIn or via email. If you want to connect with this community please join us on a Tuesday for [Buffalo Open Coffee Club](https://luma.com/716coffeeclub). We might launch another community sometime with the lessons learned from 716.social, but for right now there's no active plan. 
 ---
